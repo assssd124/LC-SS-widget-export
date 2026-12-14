@@ -2069,6 +2069,7 @@ static void FMPopItems(NSArray<NSDictionary *> *items,NSArray<UIView *> *divider
 @property(nonatomic,strong) UIView *overlayView;
 @property(nonatomic,strong) LCOrbitContext *orbitContext;
 @property(nonatomic,strong) UIButton *orb;
+@property(nonatomic,strong) UIView *edgeStrip;
 @property(nonatomic,strong) UIView *panel;
 @property(nonatomic,assign) CGFloat panelContentScale;
 @property(nonatomic,assign) CGFloat panelFooterHeight;
@@ -2235,6 +2236,8 @@ static UIImage *FMLogoBadgeImage(CGFloat diameter) {
     NSInteger _scrubIndex;
     BOOL _scrubActive,_scrubCancelling;
     BOOL _hiddenAppsExpanded;
+    CGPoint _edgePanStart;
+    BOOL _edgePanTriggered;
 }
 + (instancetype)shared {
     static FMManager *m;
@@ -2701,10 +2704,13 @@ static UIImage *FMLogoBadgeImage(CGFloat diameter) {
     button.docksLeft=self.left;
     button.frame=f;
     button.layer.shadowColor=FMAccent().CGColor;
-    button.layer.shadowOpacity=.24;button.layer.shadowRadius=6;
+    // Edge-gesture mode: no visible floating bead, no shadow or glow.
+    button.layer.shadowOpacity=0;button.layer.shadowRadius=6;
     button.layer.shadowOffset=CGSizeMake(0,1);
     FMAddOrbBackdrop(button,self.left);
+    [button viewWithTag:9204].hidden=YES;
     UIView *bead=[self glass:button.bounds radius:f.size.width*.5 strong:NO];
+    bead.hidden=YES;
     FMApplySideNotch(bead,button.layer,self.left,YES,YES);
     FMAddOrbCapsule(bead,self.left);
     for(CALayer *layer in bead.layer.sublayers)
@@ -2728,10 +2734,11 @@ static UIImage *FMLogoBadgeImage(CGFloat diameter) {
     self.orbNormalAlpha=Clamp(alpha,.25,1);
     self.orbFaded=NO;
     button.alpha=self.isOpen?0:(redPulse?1:self.orbNormalAlpha);
-    button.userInteractionEnabled=!self.isOpen;
+    // The bead is only a geometry anchor now; touches belong to the edge strip.
+    button.userInteractionEnabled=NO;
     button.accessibilityElementsHidden=self.isOpen;
     button.accessibilityLabel=@"LC 悬浮菜单";
-    button.accessibilityHint=@"轻触展开，拖动移动，长按进入菜单设置";
+    button.accessibilityHint=@"从屏幕边缘向内滑展开，长按边缘进入菜单设置";
     button.accessibilityTraits=UIAccessibilityTraitButton;
     [button addTarget:self action:@selector(wakeOrb) forControlEvents:UIControlEventTouchDown];
     if(BoolPref([@"override." stringByAppendingString:GuestID()],NO) &&
@@ -2750,6 +2757,47 @@ static UIImage *FMLogoBadgeImage(CGFloat diameter) {
     [self.overlayView addSubview:button];
     self.orb=button;
     [self applyOrbUpdateIndicator];
+    // Full-height invisible edge strip: swipe inward anywhere along the
+    // docked edge to open the drawer, long-press the edge for settings.
+    [self.edgeStrip removeFromSuperview];
+    CGRect bounds=self.overlayView.bounds;
+    CGFloat stripWidth=20.0;
+    UIView *strip=[[UIView alloc] initWithFrame:CGRectMake(self.left?0:bounds.size.width-stripWidth,
+                                                           0,stripWidth,bounds.size.height)];
+    strip.backgroundColor=UIColor.clearColor;
+    strip.autoresizingMask=UIViewAutoresizingFlexibleHeight |
+        (self.left?UIViewAutoresizingFlexibleRightMargin:UIViewAutoresizingFlexibleLeftMargin);
+    strip.userInteractionEnabled=!self.isOpen;
+    strip.accessibilityLabel=@"LC 边缘手势";
+    strip.accessibilityHint=@"从屏幕边缘向内滑展开，长按进入菜单设置";
+    UIPanGestureRecognizer *edgePan=[[UIPanGestureRecognizer alloc] initWithTarget:self
+                                                                            action:@selector(edgePan:)];
+    edgePan.delaysTouchesBegan=NO;
+    edgePan.delaysTouchesEnded=NO;
+    edgePan.cancelsTouchesInView=YES;
+    [strip addGestureRecognizer:edgePan];
+    UILongPressGestureRecognizer *edgeHold=[[UILongPressGestureRecognizer alloc] initWithTarget:self
+                                                                                         action:@selector(hold:)];
+    edgeHold.minimumPressDuration=.55;
+    [strip addGestureRecognizer:edgeHold];
+    [self.overlayView insertSubview:strip belowSubview:button];
+    self.edgeStrip=strip;
+}
+- (void)edgePan:(UIPanGestureRecognizer *)gesture {
+    CGPoint point=[gesture locationInView:self.overlayView];
+    if(gesture.state==UIGestureRecognizerStateBegan) {
+        _edgePanStart=point;
+        _edgePanTriggered=NO;
+        return;
+    }
+    if(gesture.state!=UIGestureRecognizerStateChanged || _edgePanTriggered || self.isOpen) return;
+    CGFloat inward=self.left ? (point.x-_edgePanStart.x) : (_edgePanStart.x-point.x);
+    CGFloat vertical=fabs(point.y-_edgePanStart.y);
+    if(inward>=24.0 && inward>vertical) {
+        _edgePanTriggered=YES;
+        FMLog(@"edge-gesture",@"edge-swipe-open");
+        [self toggle];
+    }
 }
 - (void)hold:(UILongPressGestureRecognizer *)gesture {
     if(gesture.state!=UIGestureRecognizerStateBegan) return;
@@ -2779,6 +2827,7 @@ static UIImage *FMLogoBadgeImage(CGFloat diameter) {
         self.isOpen=NO;
         [self removePanel];
         [self.orb removeFromSuperview];self.orb=nil;
+        [self.edgeStrip removeFromSuperview];self.edgeStrip=nil;
         return;
     }
     if(self.isOpen && [self.page isEqualToString:@"apps"] && [self usesAdaptiveDrawer]) {
