@@ -2734,6 +2734,7 @@ static UIImage *FMLogoBadgeImage(CGFloat diameter) {
     self.orbNormalAlpha=Clamp(alpha,.25,1);
     self.orbFaded=NO;
     button.alpha=self.isOpen?0:(redPulse?1:self.orbNormalAlpha);
+    button.userInteractionEnabled=!self.isOpen;
     // The bead is only a geometry anchor now; touches belong to the edge strip.
     button.userInteractionEnabled=NO;
     button.accessibilityElementsHidden=self.isOpen;
