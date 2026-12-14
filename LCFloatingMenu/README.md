@@ -267,3 +267,5 @@ LC 宿主检测到新版本后，进入微珠设置首页会自动显示版本�
 本次移植基于 `lcss-original` 的 `26cefd2`：只引入参考分支 `14ffa01` 中 Guest 坐标/安全区的前置修复，以及参考工作区里 `LCOrbitMultitaskUI.m/.h` 的 v6 逻辑和对应测试；未合并脏分支，也未移植旧“当前 App 顶部布局”入口。新增测试接入 `LCOrbit/Build/build.sh`。可用 `sh LCOrbit/Tests/run-app-compatibility-tests.sh`、`sh LCOrbit/Tests/run-multitask-scene-tests.sh`、`sh LCOrbit/Tests/run-multitask-viewport-tests.sh` 和 `sh LCOrbit/Tests/run-multitask-restore-tests.sh` 单独验证，或运行完整构建。兼容性 UI 的自动检查属于源码契约检查；真实图标、长名称布局和各 Guest 顶部行为仍需 UIKit 模拟器/真机验收。
 
 > 边缘手势版：不显示悬浮球，整条边缘向内滑打开抽屉，长按边缘进设置。
+
+<!-- edge gesture build -->
